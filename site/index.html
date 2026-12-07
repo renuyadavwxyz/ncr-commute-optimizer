@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When to leave — commute optimizer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Commute optimizer · Delhi NCR</p>
+      <h1 id="route">When to leave</h1>
+      <p class="meta" id="meta">Loading…</p>
+    </div>
+  </header>
+  <div id="demo" class="banner" hidden>Demo data — synthetic traffic, not real measurements. Add an API key and the scheduled job replaces this with your route's real numbers.</div>
+  <div id="app"></div>
+  <footer class="foot">Expected time blends the traffic provider's forecast for today with your own history for the same weekday and slot. Rebuilt automatically from the <code>data/</code> folder of this project's git repo.</footer>
+</main>
+<div id="tip" class="tip" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

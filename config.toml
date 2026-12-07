@@ -1,0 +1,45 @@
+# Commute optimizer configuration.
+# Replace the example coordinates with your own Point A and Point B
+# (right-click a spot in Google Maps to copy its lat, lon).
+
+timezone = "Asia/Kolkata"
+
+[route]
+name = "Home → Office"
+
+[route.a]
+name = "Cyber City, Gurugram"   # example — replace with your Point A
+lat = 28.4950
+lon = 77.0895
+
+[route.b]
+name = "Sector 62, Noida"       # example — replace with your Point B
+lat = 28.6270
+lon = 77.3650
+
+[provider]
+# tomtom (recommended, free tier) | google (Routes API) | mock (offline demo)
+name = "tomtom"
+
+# Each window is a range of departure times you are willing to leave in.
+# The optimizer picks the departure inside the window with the lowest travel time.
+[[window]]
+id = "morning"
+label = "Morning: A → B"
+direction = "forward"          # forward = A → B, reverse = B → A
+earliest = "07:00"
+latest = "11:00"
+step_minutes = 15
+days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+notify_at = "06:30"            # send the "best time to leave" message at this time
+# arrive_by = "10:30"          # optional: only consider departures that reliably arrive by this time
+
+[[window]]
+id = "evening"
+label = "Evening: B → A"
+direction = "reverse"
+earliest = "17:00"
+latest = "21:30"
+step_minutes = 15
+days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+notify_at = "16:30"
