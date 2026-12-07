@@ -15,6 +15,14 @@
       <p class="meta" id="meta">Loading…</p>
     </div>
   </header>
+  <section class="flex" aria-label="Flexible departure">
+    <label for="within">I can leave any time in the next</label>
+    <select id="within">
+      <option value="15">15 min</option><option value="30">30 min</option>
+      <option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option>
+    </select>
+    <span class="flex-from">starting <input id="from" type="time" step="300"> IST</span>
+  </section>
   <div id="demo" class="banner" hidden>Demo data — synthetic traffic, not real measurements. Add an API key and the scheduled job replaces this with your route's real numbers.</div>
   <div id="app"></div>
   <footer class="foot">Expected time blends the traffic provider's forecast for today with your own history for the same weekday and slot. Rebuilt automatically from the <code>data/</code> folder of this project's git repo.</footer>

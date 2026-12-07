@@ -32,6 +32,25 @@ to this repo as CSV, and the dashboard is published on GitHub Pages.
 4. **Pick** — the slot with the lowest expected time among those still ahead of you. With
    `arrive_by` set, only slots whose *bad-day* time still makes the deadline are eligible.
 
+## "I can leave any time in the next 30 minutes — when exactly?"
+
+Three ways to ask:
+
+- **Terminal:** `python -m commute leave` (or `--within 45`, `--direction ab|ba`)
+- **Phone:** GitHub app → *Actions → leave → Run workflow*, pick 15–90 min; the answer comes
+  back on Telegram/ntfy. This checks live traffic now and the forecast for every 5 minutes ahead.
+- **Dashboard:** the "I can leave any time in the next … starting …" picker at the top. It uses
+  today's curve (no API call), so it's instant but less fresh.
+
+It leaves **now** unless waiting saves at least `min_saving_minutes` (default 3) — a one-minute
+gain isn't worth sitting around for. Defaults live in the `[flex]` section of `config.toml`.
+
+```
+🚗 Sector 62, Noida → Cyber City, Gurugram — flexible for the next 30 min
+Leave at 19:50 (in 30 min) → ~1h 40m, arrive ~21:29
+Leaving now: ~1h 49m — waiting saves 9 min
+```
+
 ## Quick start (no API key needed)
 
 ```bash
@@ -69,6 +88,7 @@ If you change the windows, update the cron lines in `.github/workflows/tracker.y
 |---|---|
 | `python -m commute run` | What the schedule calls: live sample if inside a window; forecast + alert once per window when `notify_at` has passed |
 | `python -m commute forecast [--window morning] [--notify]` | Forecast every remaining slot today and print the recommendation |
+| `python -m commute leave [--within 30] [--direction ab\|ba] [--notify]` | Best moment to leave within the next N minutes |
 | `python -m commute collect` | Record one live travel time |
 | `python -m commute recommend` | Print today's recommendation from stored data |
 | `python -m commute build-site` | Build the dashboard into `_site/` |
@@ -101,7 +121,7 @@ commute/                 Python package (stdlib only)
   notify.py              Telegram / ntfy
 site/                    static dashboard (HTML/CSS/JS, no build step)
 data/                    CSV history, committed by the bot
-.github/workflows/       tracker.yml (schedule + Pages deploy), test.yml
+.github/workflows/       tracker.yml (schedule + Pages deploy), leave.yml (on demand), test.yml
 ```
 
 ## Known limits
@@ -116,6 +136,7 @@ data/                    CSV history, committed by the bot
 ## Ideas for later
 
 - "Leave now" push when live time drops below today's forecast minimum
+- Telegram bot command (`/leave 30`) via a small Cloudflare Worker, instead of the GitHub app
 - Rain / event days (IMD weather, cricket matches at Kotla) as features
 - Multiple routes / alternate routes compared side by side
 - Simple model (gradient boosting on weekday × slot × month × weather) once you have a few months of data

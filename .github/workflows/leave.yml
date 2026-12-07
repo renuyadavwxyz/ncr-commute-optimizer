@@ -1,0 +1,43 @@
+name: leave
+# On demand: "I can leave any time in the next N minutes — when exactly?"
+# Run it from the GitHub mobile app (Actions → leave → Run workflow); the answer
+# arrives on Telegram/ntfy and is shown in the run summary.
+on:
+  workflow_dispatch:
+    inputs:
+      within:
+        description: "I can leave any time in the next … minutes"
+        type: choice
+        options: ["15", "30", "45", "60", "90"]
+        default: "30"
+      direction:
+        description: "Direction"
+        type: choice
+        options: ["auto", "ab", "ba"]
+        default: "auto"
+
+permissions:
+  contents: read
+
+jobs:
+  leave:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Find best departure
+        env:
+          TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WITHIN: ${{ inputs.within }}
+          DIRECTION: ${{ inputs.direction }}
+        run: |
+          args="--within $WITHIN --notify"
+          [ "$DIRECTION" != "auto" ] && args="$args --direction $DIRECTION"
+          python -m commute leave $args | tee result.txt
+          { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

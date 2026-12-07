@@ -35,6 +35,13 @@ class Window:
 
 
 @dataclass(frozen=True)
+class Flex:
+    within_minutes: int = 30
+    step_minutes: int = 5
+    min_saving_minutes: float = 3
+
+
+@dataclass(frozen=True)
 class Config:
     tz: ZoneInfo
     route_name: str
@@ -42,6 +49,7 @@ class Config:
     b: Place
     provider: str
     windows: tuple[Window, ...] = field(default_factory=tuple)
+    flex: Flex = field(default_factory=Flex)
 
     def endpoints(self, direction: str) -> tuple[Place, Place]:
         return (self.a, self.b) if direction == "forward" else (self.b, self.a)
@@ -108,4 +116,16 @@ def load_config(path: str | Path = "config.toml") -> Config:
         b=_place(route.get("b", {}), "route.b"),
         provider=raw.get("provider", {}).get("name", "tomtom"),
         windows=tuple(windows),
+        flex=_flex(raw.get("flex", {})),
     )
+
+
+def _flex(raw: dict) -> Flex:
+    f = Flex(
+        within_minutes=int(raw.get("within_minutes", 30)),
+        step_minutes=int(raw.get("step_minutes", 5)),
+        min_saving_minutes=float(raw.get("min_saving_minutes", 3)),
+    )
+    if not 0 <= f.within_minutes <= 240 or not 1 <= f.step_minutes <= 30:
+        raise ValueError("flex: within_minutes must be 0–240 and step_minutes 1–30")
+    return f

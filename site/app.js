@@ -148,6 +148,42 @@ function heatmap(w) {
   return wrap;
 }
 
+/* ---------- flexible departure: best time in [from, from + within] ---------- */
+const toMin = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+const toHHMM = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
+const istNow = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+const istToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+// Expected trip minutes at any minute of the day, interpolated between 15-min slots.
+function expectedAt(w, minute) {
+  const pts = w.candidates.map((c) => [toMin(c.slot), c.expected]);
+  if (!pts.length || minute < pts[0][0] || minute > pts[pts.length - 1][0]) return null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    if (minute >= x0 && minute <= x1) return y0 + ((minute - x0) / (x1 - x0)) * (y1 - y0);
+  }
+  return pts[pts.length - 1][1];
+}
+
+function flexAnswer(w, flex, from, within) {
+  const start = toMin(from), opts = [];
+  for (let t = start; t <= start + within; t += flex.step) {
+    const e = expectedAt(w, t);
+    if (e != null) opts.push({ t, e });
+  }
+  if (!opts.length) return `<div class="flexbox">Outside this window (${w.earliest}–${w.latest}) — no estimate for ${from}–${toHHMM(start + within)}.</div>`;
+  const first = opts[0], best = opts.reduce((a, b) => (b.e < a.e ? b : a));
+  const wait = first.e - best.e >= flex.min_saving;
+  const pick = wait ? best : first;
+  const lead = pick.t === start ? `Leave at ${from} — right away` : `Leave at ${toHHMM(pick.t)}`;
+  const why = wait
+    ? `Waiting ${pick.t - start} min saves ${Math.round(first.e - best.e)} min vs leaving at ${from}.`
+    : best.t !== first.t && first.e - best.e >= 1
+      ? `Waiting until ${toHHMM(best.t)} saves only ${Math.round(first.e - best.e)} min — not worth it.`
+      : `Traffic only gets worse over the next ${within} min.`;
+  return `<div class="flexbox"><b>${lead}</b> → ~${fmt(pick.e)}, arrive ~${toHHMM(pick.t + pick.e)}<span class="sub">${why} Estimated from today's curve; for a live check run the <code>leave</code> workflow.</span></div>`;
+}
+
 function windowCard(w) {
   const card = document.createElement("section");
   card.className = "card";
@@ -158,6 +194,7 @@ function windowCard(w) {
     card.insertAdjacentHTML("beforeend", `<p class="empty-state">${esc(w.note || "No data yet.")} The scheduled job fills this in once it runs.</p>`);
     return card;
   }
+  card.insertAdjacentHTML("beforeend", `<div class="flex-slot" data-window="${esc(w.id)}"></div>`);
   const good = w.good_slots.length > 1 ? `${w.good_slots[0]}–${w.good_slots[w.good_slots.length - 1]}` : w.best.slot;
   card.insertAdjacentHTML("beforeend", `
     <div class="hero">
@@ -211,5 +248,20 @@ async function main() {
   $("#demo").hidden = !data.demo;
   const app = $("#app");
   data.windows.forEach((w) => app.appendChild(windowCard(w)));
+
+  const within = $("#within"), from = $("#from");
+  within.value = String(data.flex.within);
+  from.value = istNow();
+  const update = () => {
+    for (const w of data.windows) {
+      const slot = $(`.flex-slot[data-window="${w.id}"]`);
+      if (!slot) continue;
+      const note = w.day === istToday() ? "" : `<p class="note">Using the ${w.weekday} ${w.day} curve — there's no forecast for today yet.</p>`;
+      slot.innerHTML = flexAnswer(w, data.flex, from.value || istNow(), Number(within.value)) + note;
+    }
+  };
+  within.addEventListener("change", update);
+  from.addEventListener("input", update);
+  update();
 }
 main();

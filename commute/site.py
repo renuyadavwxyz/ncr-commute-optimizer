@@ -89,6 +89,8 @@ def build_data(cfg: Config, data_dir: Path, now: datetime, demo: bool = False) -
         "provider": "mock (synthetic)" if demo else cfg.provider,
         "demo": demo,
         "observation_count": len(obs),
+        "flex": {"within": cfg.flex.within_minutes, "step": cfg.flex.step_minutes,
+                 "min_saving": cfg.flex.min_saving_minutes},
         "windows": windows,
     }
 

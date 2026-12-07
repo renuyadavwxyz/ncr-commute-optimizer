@@ -9,7 +9,8 @@ from pathlib import Path
 
 from .config import load_config
 from .notify import send
-from .planner import collect_live, forecast_window, format_message, make_row, recommend, departure_slots
+from .planner import (collect_live, departure_slots, forecast_window, format_flex, format_message, make_row,
+                      plan_flexible, recommend)
 from .providers import ProviderError, get_provider
 from .providers.mock import MockProvider
 from .site import build_site
@@ -88,6 +89,19 @@ def cmd_run(cfg, args, now) -> int:
     return status
 
 
+def cmd_leave(cfg, args, now) -> int:
+    """I can leave any time in the next N minutes — when exactly?"""
+    direction = {"ab": "forward", "ba": "reverse", None: None}[args.direction]
+    within = args.within if args.within is not None else cfg.flex.within_minutes
+    plan = plan_flexible(cfg, _provider(cfg, args, now), now, read_rows(args.data_dir, OBSERVATIONS),
+                         direction=direction, within=within, step=args.step)
+    msg = format_flex(cfg, plan, within)
+    print(msg)
+    if args.notify:
+        print(f"[notify] sent via {', '.join(send(msg)) or 'no channel configured'}")
+    return 0
+
+
 def cmd_build_site(cfg, args, now) -> int:
     out = build_site(cfg, args.data_dir, args.out, now, demo=args.demo)
     print(f"[site] wrote {out}/")
@@ -137,6 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("recommend", help="print today's recommendation from stored data")
     r = sub.add_parser("run", help="scheduled job: collect + plan/notify when due")
     r.add_argument("--no-notify", action="store_true")
+    lv = sub.add_parser("leave", help="I can leave any time in the next N minutes — when exactly?")
+    lv.add_argument("--within", type=int, help="minutes of flexibility (default: [flex] in config)")
+    lv.add_argument("--step", type=int, help="check every N minutes (default: [flex] in config)")
+    lv.add_argument("--direction", choices=["ab", "ba"], help="ab = A→B, ba = B→A (default: guessed from time of day)")
+    lv.add_argument("--notify", action="store_true", help="also send to Telegram/ntfy")
     b = sub.add_parser("build-site", help="build the dashboard")
     b.add_argument("--out", type=Path, default=Path("_site"))
     b.add_argument("--demo", action="store_true")
@@ -150,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     now = _now(args)
     handler = {"collect": cmd_collect, "forecast": cmd_forecast, "recommend": cmd_recommend,
-               "run": cmd_run, "build-site": cmd_build_site, "demo": cmd_demo}[args.cmd]
+               "run": cmd_run, "leave": cmd_leave, "build-site": cmd_build_site, "demo": cmd_demo}[args.cmd]
     try:
         return handler(cfg, args, now)
     except ProviderError as exc:

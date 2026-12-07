@@ -43,3 +43,10 @@ latest = "21:30"
 step_minutes = 15
 days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 notify_at = "16:30"
+
+# "I can leave any time in the next N minutes — when exactly?"
+# Used by `python -m commute leave` and the dashboard's "leave within" picker.
+[flex]
+within_minutes = 30        # how far ahead you are flexible
+step_minutes = 5           # check a departure every 5 minutes
+min_saving_minutes = 3     # only wait if it saves at least this much; otherwise just leave now

@@ -93,3 +93,13 @@ summary { cursor: pointer; color: var(--text-secondary); }
 .tip .row { display: flex; justify-content: space-between; gap: 14px; }
 .foot { margin-top: 32px; font-size: 12px; color: var(--text-muted); }
 .foot a { color: inherit; }
+
+.flex { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 15px; }
+.flex select, .flex input { font: inherit; color: var(--text-primary); background: var(--page);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.flex-from { color: var(--text-secondary); }
+.flexbox { margin: 14px 0 4px; padding: 12px 14px; border-radius: 8px; border-left: 4px solid var(--series-1);
+  background: var(--band); font-size: 15px; }
+.flexbox b { font-size: 17px; }
+.flexbox .sub { display: block; font-size: 13px; color: var(--text-secondary); margin-top: 2px; }

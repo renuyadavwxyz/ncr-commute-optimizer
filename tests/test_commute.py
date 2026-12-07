@@ -113,6 +113,54 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual(rec.best.slot, "07:00")
 
 
+class FakeProvider:
+    """Travel minutes keyed by minutes-from-now."""
+    name = "fake"
+
+    def __init__(self, now, minutes_by_offset):
+        self.now, self.m = now, minutes_by_offset
+
+    def travel_time(self, origin, dest, depart_at):
+        from commute.providers import RouteResult
+        off = 0 if depart_at is None else int((depart_at - self.now).total_seconds() // 60)
+        return RouteResult(int(self.m[off] * 60), None, None)
+
+
+class FlexibleTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg = load_config(ROOT / "config.toml")
+        self.now = datetime(2026, 12, 7, 19, 20, tzinfo=IST)
+
+    def plan(self, minutes, **kw):
+        from commute.planner import plan_flexible
+        offsets = dict(zip(range(0, 31, 5), minutes))
+        return plan_flexible(self.cfg, FakeProvider(self.now, offsets), self.now, [], **kw)
+
+    def test_waits_when_saving_is_worth_it(self):
+        p = self.plan([110, 108, 104, 100, 99, 101, 103])
+        self.assertTrue(p.waited_for_saving)
+        self.assertEqual(p.choice.depart.strftime("%H:%M"), "19:40")
+        self.assertEqual(p.direction, "reverse")  # evening window is B→A
+
+    def test_leaves_now_when_saving_is_small(self):
+        p = self.plan([100, 99, 99, 98.5, 99, 100, 101])
+        self.assertFalse(p.waited_for_saving)
+        self.assertEqual(p.choice.depart, self.now)
+        self.assertEqual(p.fastest.depart.strftime("%H:%M"), "19:35")
+
+    def test_respects_within_and_direction(self):
+        p = self.plan([90, 80, 70, 60, 50, 40, 30], within=10, direction="forward")
+        self.assertEqual(len(p.options), 3)
+        self.assertEqual(p.choice.depart.strftime("%H:%M"), "19:30")
+        self.assertEqual(p.direction, "forward")
+
+    def test_message(self):
+        from commute.planner import format_flex
+        msg = format_flex(self.cfg, self.plan([110, 108, 104, 100, 99, 101, 103]), 30)
+        self.assertIn("Leave at 19:40 (in 20 min)", msg)
+        self.assertIn("saves 11 min", msg)
+
+
 class StoreAndSiteTest(unittest.TestCase):
     def test_roundtrip_and_site_data(self):
         cfg = load_config(ROOT / "config.toml")

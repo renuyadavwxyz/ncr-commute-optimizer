@@ -234,3 +234,106 @@ def format_message(route_name: str, rec: Recommendation) -> str:
     if rec.note:
         lines.append(rec.note)
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- "I can leave any time in the next N minutes"
+
+@dataclass
+class FlexOption:
+    depart: datetime        # local time
+    provider_min: float     # live (for "now") or forecast travel time
+    history_min: float | None
+    expected_min: float
+
+    @property
+    def arrive(self) -> datetime:
+        return self.depart + timedelta(minutes=self.expected_min)
+
+
+@dataclass
+class FlexPlan:
+    direction: str
+    options: list[FlexOption]
+    choice: FlexOption
+    fastest: FlexOption
+    waited_for_saving: bool  # True if we recommend waiting instead of leaving now
+
+    @property
+    def saving_vs_now(self) -> float:
+        return self.options[0].expected_min - self.choice.expected_min
+
+
+def guess_direction(cfg: Config, local: datetime) -> str:
+    """Direction of the window we're in (or the next one today); before 14:00 assume A→B."""
+    upcoming = sorted((w for w in cfg.windows if w.runs_on(local.weekday())
+                       and datetime.combine(local.date(), w.latest, tzinfo=local.tzinfo) >= local),
+                      key=lambda w: w.earliest)
+    if upcoming:
+        return upcoming[0].direction
+    return "forward" if local.hour < 14 else "reverse"
+
+
+def _history_for(cfg: Config, observations: list[Row], direction: str, depart: datetime) -> SlotStats | None:
+    for w in cfg.windows:
+        if w.direction == direction and w.earliest <= depart.time() <= w.latest:
+            return history_stats(observations, w.id, WEEKDAYS[depart.weekday()]).get(slot_of(depart, w))
+    return None
+
+
+def plan_flexible(cfg: Config, provider: Provider, now: datetime, observations: list[Row],
+                  direction: str | None = None, within: int | None = None,
+                  step: int | None = None, min_saving: float | None = None) -> FlexPlan:
+    """Check every departure from now to now+within and pick the one with the shortest trip.
+
+    Leaving now wins unless waiting saves at least `min_saving` minutes — a 1-minute gain
+    isn't worth sitting around for, and the forecast isn't that precise anyway.
+    """
+    flex = cfg.flex
+    within = flex.within_minutes if within is None else within
+    step = flex.step_minutes if step is None else step
+    min_saving = flex.min_saving_minutes if min_saving is None else min_saving
+    local = now.astimezone(cfg.tz).replace(second=0, microsecond=0)
+    direction = direction or guess_direction(cfg, local)
+    origin, dest = cfg.endpoints(direction)
+
+    options = []
+    for offset in range(0, within + 1, step):
+        depart = local + timedelta(minutes=offset)
+        try:
+            res = provider.travel_time(origin, dest, None if offset == 0 else depart)
+        except ProviderError:
+            if offset == 0:
+                raise
+            continue
+        provider_min = res.duration_s / 60
+        hist = _history_for(cfg, observations, direction, depart)
+        # Live "now" is ground truth; history only adjusts future forecasts.
+        expected = provider_min if offset == 0 else _blend(provider_min, hist)[0]
+        options.append(FlexOption(depart, round(provider_min, 1),
+                                  round(hist.median, 1) if hist and hist.n >= MIN_HISTORY else None,
+                                  round(expected, 1)))
+
+    now_opt = options[0]
+    fastest = min(options, key=lambda o: (o.expected_min, o.depart))
+    wait = now_opt.expected_min - fastest.expected_min >= min_saving
+    return FlexPlan(direction, options, fastest if wait else now_opt, fastest, wait)
+
+
+def format_flex(cfg: Config, plan: FlexPlan, within: int) -> str:
+    origin, dest = cfg.endpoints(plan.direction)
+    c, now_opt = plan.choice, plan.options[0]
+    head = f"🚗 {origin.name} → {dest.name} — flexible for the next {within} min"
+    if plan.waited_for_saving:
+        mins_from_now = round((c.depart - now_opt.depart).total_seconds() / 60)
+        lines = [head,
+                 f"Leave at {c.depart:%H:%M} (in {mins_from_now} min) → ~{fmt_minutes(c.expected_min)}, arrive ~{c.arrive:%H:%M}",
+                 f"Leaving now: ~{fmt_minutes(now_opt.expected_min)} — waiting saves {round(plan.saving_vs_now)} min"]
+    else:
+        lines = [head, f"Leave now ({c.depart:%H:%M}) → ~{fmt_minutes(c.expected_min)}, arrive ~{c.arrive:%H:%M}"]
+        gain = now_opt.expected_min - plan.fastest.expected_min
+        if gain >= 1:
+            lines.append(f"Waiting until {plan.fastest.depart:%H:%M} saves only {round(gain)} min — not worth it")
+        else:
+            lines.append("Traffic only gets worse from here")
+    lines.append("  " + "  ".join(f"{o.depart:%H:%M} {round(o.expected_min)}m" for o in plan.options))
+    return "\n".join(lines)
