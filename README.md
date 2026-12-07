@@ -27,7 +27,7 @@ Traffic API ──► data/observations.csv   live travel time, measured on the 
 ## Try it in 10 seconds (synthetic data, no API key)
 
 ```bash
-git clone https://github.com/<you>/ncr-commute-optimizer.git && cd ncr-commute-optimizer
+git clone https://github.com/renuyadavwxyz/ncr-commute-optimizer.git && cd ncr-commute-optimizer
 python3 -m commute demo                  # 4 weeks of made-up traffic → _site/
 python3 -m http.server -d _site 8000     # open http://localhost:8000
 ```
