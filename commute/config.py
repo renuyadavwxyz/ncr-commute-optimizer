@@ -22,7 +22,6 @@ class Place:
 class Window:
     id: str
     label: str
-    direction: str  # "forward" (A→B) or "reverse" (B→A)
     earliest: time
     latest: time
     step_minutes: int
@@ -50,8 +49,15 @@ class Config:
     provider: str
     windows: tuple[Window, ...] = field(default_factory=tuple)
     flex: Flex = field(default_factory=Flex)
+    swap: bool = False
 
-    def endpoints(self, direction: str) -> tuple[Place, Place]:
+    @property
+    def direction(self) -> str:
+        """'forward' = A→B, 'reverse' = B→A (when swapped)."""
+        return "reverse" if self.swap else "forward"
+
+    def endpoints(self, direction: str | None = None) -> tuple[Place, Place]:
+        direction = direction or self.direction
         return (self.a, self.b) if direction == "forward" else (self.b, self.a)
 
     def window(self, window_id: str) -> Window:
@@ -84,9 +90,6 @@ def load_config(path: str | Path = "config.toml") -> Config:
     windows = []
     for i, w in enumerate(raw.get("window", [])):
         where = f"window[{i}]"
-        direction = w.get("direction", "forward")
-        if direction not in ("forward", "reverse"):
-            raise ValueError(f"{where}: direction must be 'forward' or 'reverse'")
         days = tuple(w.get("days", WEEKDAYS))
         bad = [d for d in days if d not in WEEKDAYS]
         if bad:
@@ -94,7 +97,6 @@ def load_config(path: str | Path = "config.toml") -> Config:
         win = Window(
             id=w["id"],
             label=w.get("label", w["id"]),
-            direction=direction,
             earliest=_hhmm(w["earliest"], where),
             latest=_hhmm(w["latest"], where),
             step_minutes=int(w.get("step_minutes", 15)),
@@ -117,6 +119,7 @@ def load_config(path: str | Path = "config.toml") -> Config:
         provider=raw.get("provider", {}).get("name", "tomtom"),
         windows=tuple(windows),
         flex=_flex(raw.get("flex", {})),
+        swap=bool(route.get("swap", False)),
     )
 
 

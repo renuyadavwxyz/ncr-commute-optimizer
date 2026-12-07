@@ -26,8 +26,14 @@ def row(window, day, slot, minutes, weekday="Mon"):
 class ConfigTest(unittest.TestCase):
     def test_example_config_loads(self):
         cfg = load_config(ROOT / "config.toml")
-        self.assertEqual([w.id for w in cfg.windows], ["morning", "evening"])
-        self.assertEqual(cfg.endpoints("reverse"), (cfg.b, cfg.a))
+        self.assertEqual([w.id for w in cfg.windows], ["morning"])
+        self.assertEqual(cfg.endpoints(), (cfg.a, cfg.b))
+
+    def test_swap_flips_direction(self):
+        from dataclasses import replace
+        cfg = replace(load_config(ROOT / "config.toml"), swap=True)
+        self.assertEqual(cfg.direction, "reverse")
+        self.assertEqual(cfg.endpoints(), (cfg.b, cfg.a))
 
     def test_rejects_bad_window(self):
         with tempfile.TemporaryDirectory() as d:
@@ -140,7 +146,7 @@ class FlexibleTest(unittest.TestCase):
         p = self.plan([110, 108, 104, 100, 99, 101, 103])
         self.assertTrue(p.waited_for_saving)
         self.assertEqual(p.choice.depart.strftime("%H:%M"), "19:40")
-        self.assertEqual(p.direction, "reverse")  # evening window is B→A
+        self.assertEqual(p.direction, "forward")
 
     def test_leaves_now_when_saving_is_small(self):
         p = self.plan([100, 99, 99, 98.5, 99, 100, 101])
@@ -157,8 +163,23 @@ class FlexibleTest(unittest.TestCase):
     def test_message(self):
         from commute.planner import format_flex
         msg = format_flex(self.cfg, self.plan([110, 108, 104, 100, 99, 101, 103]), 30)
+        self.assertTrue(msg.startswith(f"🚗 {self.cfg.a.name} → {self.cfg.b.name}"))
         self.assertIn("Leave at 19:40 (in 20 min)", msg)
         self.assertIn("saves 11 min", msg)
+
+
+class ProfileTest(unittest.TestCase):
+    def test_profile_fills_coming_weekdays_once(self):
+        from commute.cli import main
+        with tempfile.TemporaryDirectory() as d:
+            args = ["--config", str(ROOT / "config.toml"), "--provider", "mock", "--data-dir", d,
+                    "--now", "2026-12-07T21:00", "profile", "--days", "7"]
+            main(args)
+            rows = read_rows(Path(d), FORECASTS)
+            self.assertEqual(len({r.date for r in rows}), 5)  # Tue–Fri + next Mon
+            self.assertEqual(len(rows), 5 * 17)
+            main(args)  # re-running doesn't duplicate
+            self.assertEqual(len(read_rows(Path(d), FORECASTS)), 5 * 17)
 
 
 class StoreAndSiteTest(unittest.TestCase):

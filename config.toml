@@ -6,6 +6,7 @@ timezone = "Asia/Kolkata"
 
 [route]
 name = "Home → Office"
+swap = false                    # true = travel B → A instead (or pass --swap on the command line)
 
 [route.a]
 name = "Cyber City, Gurugram"   # example — replace with your Point A
@@ -21,28 +22,17 @@ lon = 77.3650
 # tomtom (recommended, free tier) | google (Routes API) | mock (offline demo)
 name = "tomtom"
 
-# Each window is a range of departure times you are willing to leave in.
+# A window is a range of departure times you are willing to leave in.
 # The optimizer picks the departure inside the window with the lowest travel time.
 [[window]]
 id = "morning"
-label = "Morning: A → B"
-direction = "forward"          # forward = A → B, reverse = B → A
+label = "Morning"
 earliest = "07:00"
 latest = "11:00"
 step_minutes = 15
 days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 notify_at = "06:30"            # send the "best time to leave" message at this time
 # arrive_by = "10:30"          # optional: only consider departures that reliably arrive by this time
-
-[[window]]
-id = "evening"
-label = "Evening: B → A"
-direction = "reverse"
-earliest = "17:00"
-latest = "21:30"
-step_minutes = 15
-days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
-notify_at = "16:30"
 
 # "I can leave any time in the next N minutes — when exactly?"
 # Used by `python -m commute leave` and the dashboard's "leave within" picker.

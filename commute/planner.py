@@ -42,13 +42,13 @@ def in_window(window: Window, local: datetime) -> bool:
 
 
 def make_row(cfg: Config, provider: Provider, window: Window, depart_local: datetime, now_utc: datetime) -> Row:
-    origin, dest = cfg.endpoints(window.direction)
+    origin, dest = cfg.endpoints()
     result = provider.travel_time(origin, dest, None if depart_local <= now_utc else depart_local)
     return Row(
         recorded_at=now_utc.astimezone(timezone.utc).isoformat(timespec="seconds"),
         provider=provider.name,
         window=window.id,
-        direction=window.direction,
+        direction=cfg.direction,
         depart_local=depart_local.strftime("%Y-%m-%d %H:%M"),
         weekday=WEEKDAYS[depart_local.weekday()],
         slot=slot_of(depart_local, window),
@@ -102,10 +102,12 @@ def _p90(values: list[float]) -> float:
 
 
 def history_stats(observations: list[Row], window_id: str, weekday: str | None = None,
-                  provider: str | None = None) -> dict[str, SlotStats]:
+                  provider: str | None = None, direction: str | None = None) -> dict[str, SlotStats]:
     buckets: dict[str, list[float]] = {}
     for r in observations:
         if r.window != window_id or (weekday and r.weekday != weekday) or (provider and r.provider != provider):
+            continue
+        if direction and r.direction != direction:
             continue
         buckets.setdefault(r.slot, []).append(r.minutes)
     return {
@@ -159,7 +161,7 @@ def _blend(forecast: float | None, hist: SlotStats | None) -> tuple[float, float
 
 
 def recommend(window: Window, day: date, forecasts: list[Row], observations: list[Row], tz,
-              now: datetime | None = None) -> Recommendation:
+              now: datetime | None = None, direction: str = "forward") -> Recommendation:
     """Pick the departure slot with the lowest expected travel time.
 
     Uses today's provider forecast where available, blended with your own history for the
@@ -168,8 +170,9 @@ def recommend(window: Window, day: date, forecasts: list[Row], observations: lis
     """
     weekday = WEEKDAYS[day.weekday()]
     day_s = day.isoformat()
-    todays = {r.slot: r.minutes for r in forecasts if r.window == window.id and r.date == day_s}
-    stats = history_stats(observations, window.id, weekday)
+    todays = {r.slot: r.minutes for r in forecasts
+              if r.window == window.id and r.date == day_s and r.direction == direction}
+    stats = history_stats(observations, window.id, weekday, direction=direction)
 
     candidates = []
     for depart in departure_slots(window, day, tz):
@@ -263,20 +266,11 @@ class FlexPlan:
         return self.options[0].expected_min - self.choice.expected_min
 
 
-def guess_direction(cfg: Config, local: datetime) -> str:
-    """Direction of the window we're in (or the next one today); before 14:00 assume A→B."""
-    upcoming = sorted((w for w in cfg.windows if w.runs_on(local.weekday())
-                       and datetime.combine(local.date(), w.latest, tzinfo=local.tzinfo) >= local),
-                      key=lambda w: w.earliest)
-    if upcoming:
-        return upcoming[0].direction
-    return "forward" if local.hour < 14 else "reverse"
-
-
 def _history_for(cfg: Config, observations: list[Row], direction: str, depart: datetime) -> SlotStats | None:
     for w in cfg.windows:
-        if w.direction == direction and w.earliest <= depart.time() <= w.latest:
-            return history_stats(observations, w.id, WEEKDAYS[depart.weekday()]).get(slot_of(depart, w))
+        if w.earliest <= depart.time() <= w.latest:
+            stats = history_stats(observations, w.id, WEEKDAYS[depart.weekday()], direction=direction)
+            return stats.get(slot_of(depart, w))
     return None
 
 
@@ -293,7 +287,7 @@ def plan_flexible(cfg: Config, provider: Provider, now: datetime, observations: 
     step = flex.step_minutes if step is None else step
     min_saving = flex.min_saving_minutes if min_saving is None else min_saving
     local = now.astimezone(cfg.tz).replace(second=0, microsecond=0)
-    direction = direction or guess_direction(cfg, local)
+    direction = direction or cfg.direction
     origin, dest = cfg.endpoints(direction)
 
     options = []

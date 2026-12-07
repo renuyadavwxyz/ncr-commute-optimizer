@@ -10,11 +10,10 @@ on:
         type: choice
         options: ["15", "30", "45", "60", "90"]
         default: "30"
-      direction:
-        description: "Direction"
-        type: choice
-        options: ["auto", "ab", "ba"]
-        default: "auto"
+      swap:
+        description: "Swap: travel B → A this time"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,9 +34,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           WITHIN: ${{ inputs.within }}
-          DIRECTION: ${{ inputs.direction }}
+          SWAP: ${{ inputs.swap }}
         run: |
-          args="--within $WITHIN --notify"
-          [ "$DIRECTION" != "auto" ] && args="$args --direction $DIRECTION"
-          python -m commute leave $args | tee result.txt
+          swap=""; [ "$SWAP" = "true" ] && swap="--swap"
+          python -m commute $swap leave --within "$WITHIN" --notify | tee result.txt
           { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

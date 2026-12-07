@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -45,7 +47,7 @@ def _plan(cfg, args, now, window, notify: bool) -> None:
     append_rows(args.data_dir, FORECASTS, rows)
     print(f"[forecast] {window.id}: {len(rows)} departure slots")
     rec = recommend(window, local.date(), read_rows(args.data_dir, FORECASTS),
-                    read_rows(args.data_dir, OBSERVATIONS), cfg.tz, now)
+                    read_rows(args.data_dir, OBSERVATIONS), cfg.tz, now, cfg.direction)
     msg = format_message(cfg.route_name, rec)
     print(msg)
     if notify:
@@ -64,7 +66,7 @@ def cmd_recommend(cfg, args, now) -> int:
     local = now.astimezone(cfg.tz)
     fc, obs = read_rows(args.data_dir, FORECASTS), read_rows(args.data_dir, OBSERVATIONS)
     for w in cfg.windows:
-        print(format_message(cfg.route_name, recommend(w, local.date(), fc, obs, cfg.tz, now)))
+        print(format_message(cfg.route_name, recommend(w, local.date(), fc, obs, cfg.tz, now, cfg.direction)))
         print()
     return 0
 
@@ -91,15 +93,51 @@ def cmd_run(cfg, args, now) -> int:
 
 def cmd_leave(cfg, args, now) -> int:
     """I can leave any time in the next N minutes — when exactly?"""
-    direction = {"ab": "forward", "ba": "reverse", None: None}[args.direction]
     within = args.within if args.within is not None else cfg.flex.within_minutes
     plan = plan_flexible(cfg, _provider(cfg, args, now), now, read_rows(args.data_dir, OBSERVATIONS),
-                         direction=direction, within=within, step=args.step)
+                         within=within, step=args.step)
     msg = format_flex(cfg, plan, within)
     print(msg)
     if args.notify:
         print(f"[notify] sent via {', '.join(send(msg)) or 'no channel configured'}")
     return 0
+
+
+def cmd_profile(cfg, args, now) -> int:
+    """Real data on day one: ask the provider for every slot of the coming days.
+
+    Providers predict future departures from their own historical traffic, so this gives
+    a realistic weekday x time profile of your route before you've collected anything.
+    """
+    provider = _provider(cfg, args, now)
+    local = now.astimezone(cfg.tz)
+    have = {(r.date, r.window, r.direction) for r in read_rows(args.data_dir, FORECASTS)}
+    total = 0
+    for k in range(0 if args.include_today else 1, args.days + 1):
+        day = (local + timedelta(days=k)).date()
+        for w in cfg.windows:
+            if not w.runs_on(day.weekday()) or (day.isoformat(), w.id, cfg.direction) in have:
+                continue
+            rows = forecast_window(cfg, provider, w, day, now)
+            append_rows(args.data_dir, FORECASTS, rows)
+            total += len(rows)
+            best = min(rows, key=lambda r: r.duration_s)
+            worst = max(rows, key=lambda r: r.duration_s)
+            print(f"[profile] {day:%a %d %b} {w.id}: best {best.slot} ({best.minutes:.0f} min), "
+                  f"worst {worst.slot} ({worst.minutes:.0f} min)")
+    print(f"[profile] {total} predictions saved to {args.data_dir}/{FORECASTS}")
+    return 0
+
+
+def load_dotenv(path: Path = Path(".env")) -> None:
+    """Read KEY=value lines from .env (git-ignored) without overriding real env vars."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
 def cmd_build_site(cfg, args, now) -> int:
@@ -141,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", default="config.toml")
     p.add_argument("--data-dir", type=Path, default=Path("data"))
     p.add_argument("--provider", help="override provider from config (tomtom|google|mock)")
+    p.add_argument("--swap", action="store_true", help="travel B → A instead of A → B (flips config's swap)")
     p.add_argument("--now", help="pretend it is this time (ISO, local tz if no offset) — for testing")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -154,8 +193,10 @@ def main(argv: list[str] | None = None) -> int:
     lv = sub.add_parser("leave", help="I can leave any time in the next N minutes — when exactly?")
     lv.add_argument("--within", type=int, help="minutes of flexibility (default: [flex] in config)")
     lv.add_argument("--step", type=int, help="check every N minutes (default: [flex] in config)")
-    lv.add_argument("--direction", choices=["ab", "ba"], help="ab = A→B, ba = B→A (default: guessed from time of day)")
     lv.add_argument("--notify", action="store_true", help="also send to Telegram/ntfy")
+    pr = sub.add_parser("profile", help="fetch real predicted travel times for every slot of the coming days")
+    pr.add_argument("--days", type=int, default=7)
+    pr.add_argument("--include-today", action="store_true")
     b = sub.add_parser("build-site", help="build the dashboard")
     b.add_argument("--out", type=Path, default=Path("_site"))
     b.add_argument("--demo", action="store_true")
@@ -164,12 +205,15 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--out", type=Path, default=Path("_site"))
 
     args = p.parse_args(argv)
+    load_dotenv()
     if args.cmd == "demo" and args.data_dir == Path("data"):
         args.data_dir = Path("demo-data")  # never mix synthetic rows into real data
     cfg = load_config(args.config)
+    if args.swap:
+        cfg = replace(cfg, swap=not cfg.swap)
     now = _now(args)
     handler = {"collect": cmd_collect, "forecast": cmd_forecast, "recommend": cmd_recommend,
-               "run": cmd_run, "leave": cmd_leave, "build-site": cmd_build_site, "demo": cmd_demo}[args.cmd]
+               "run": cmd_run, "leave": cmd_leave, "profile": cmd_profile, "build-site": cmd_build_site, "demo": cmd_demo}[args.cmd]
     try:
         return handler(cfg, args, now)
     except ProviderError as exc:

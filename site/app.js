@@ -219,7 +219,9 @@ function windowCard(w) {
   const hm = heatmap(w);
   if (hm) {
     const box = document.createElement("div");
-    box.innerHTML = `<h3>Your history: median trip by weekday and departure</h3>`;
+    box.innerHTML = w.heatmap_source === "measured"
+      ? `<h3>Your history: median trip by weekday and departure</h3>`
+      : `<h3>Typical week (traffic provider's forecast): trip by weekday and departure</h3>`;
     box.appendChild(hm);
     grid.appendChild(box);
   }
@@ -243,8 +245,10 @@ async function main() {
     $("#meta").textContent = "No data yet — the first scheduled run will create it.";
     return;
   }
-  $("#route").textContent = `${data.route}: ${data.a} ⇄ ${data.b}`;
-  $("#meta").textContent = `Updated ${data.generated_local} IST · ${data.observation_count} measurements · provider: ${data.provider}`;
+  const w0 = data.windows[0];
+  $("#route").textContent = w0 ? `${w0.from} → ${w0.to}` : data.route;
+  $("#meta").textContent = `Updated ${data.generated_local} IST · ${data.observation_count} measurements · provider: ${data.provider}` +
+    (data.swapped ? " · swapped (B → A)" : "") + " · to swap direction set swap in config.toml";
   $("#demo").hidden = !data.demo;
   const app = $("#app");
   data.windows.forEach((w) => app.appendChild(windowCard(w)));

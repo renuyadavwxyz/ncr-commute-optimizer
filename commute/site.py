@@ -21,22 +21,27 @@ def _latest_forecast_day(forecasts, window_id: str) -> str | None:
 
 
 def build_data(cfg: Config, data_dir: Path, now: datetime, demo: bool = False) -> dict:
-    obs = read_rows(data_dir, OBSERVATIONS)
-    fc = read_rows(data_dir, FORECASTS)
+    obs = [r for r in read_rows(data_dir, OBSERVATIONS) if r.direction == cfg.direction]
+    fc = [r for r in read_rows(data_dir, FORECASTS) if r.direction == cfg.direction]
     today = now.astimezone(cfg.tz).date()
     windows = []
     for w in cfg.windows:
         # Show today's plan if the window runs today, else the most recent forecast day.
         day_s = today.isoformat() if w.runs_on(today.weekday()) else (_latest_forecast_day(fc, w.id) or today.isoformat())
         day = datetime.fromisoformat(day_s).date()
-        rec = recommend(w, day, fc, obs, cfg.tz, now)
+        rec = recommend(w, day, fc, obs, cfg.tz, now, cfg.direction)
         live_today = [{"slot": r.depart_local[11:], "minutes": round(r.minutes, 1)}
                       for r in obs if r.window == w.id and r.date == day_s]
+        # Heatmap: your own measurements once you have them; until then the provider's
+        # forecast for the coming week (from `python -m commute profile`).
+        heat_rows, heat_source = obs, "measured"
+        if not any(r.window == w.id for r in obs):
+            heat_rows, heat_source = fc, "forecast"
         heat = {}
         for wd in WEEKDAYS:
             if not w.runs_on(WEEKDAYS.index(wd)):
                 continue
-            stats = history_stats(obs, w.id, wd)
+            stats = history_stats(heat_rows, w.id, wd)
             if stats:
                 heat[wd] = {s: {"n": v.n, "median": round(v.median, 1), "p90": round(v.p90, 1)} for s, v in stats.items()}
         # Best slot per past day, from live samples: "what would have been best"
@@ -54,9 +59,9 @@ def build_data(cfg: Config, data_dir: Path, now: datetime, demo: bool = False) -
         windows.append({
             "id": w.id,
             "label": w.label,
-            "direction": w.direction,
-            "from": cfg.endpoints(w.direction)[0].name,
-            "to": cfg.endpoints(w.direction)[1].name,
+            "direction": cfg.direction,
+            "from": cfg.endpoints()[0].name,
+            "to": cfg.endpoints()[1].name,
             "earliest": w.earliest.strftime("%H:%M"),
             "latest": w.latest.strftime("%H:%M"),
             "arrive_by": w.arrive_by.strftime("%H:%M") if w.arrive_by else None,
@@ -78,6 +83,7 @@ def build_data(cfg: Config, data_dir: Path, now: datetime, demo: bool = False) -
             ],
             "live_today": live_today,
             "heatmap": heat,
+            "heatmap_source": heat_source,
             "recent_days": history_days,
         })
     return {
@@ -89,6 +95,7 @@ def build_data(cfg: Config, data_dir: Path, now: datetime, demo: bool = False) -
         "provider": "mock (synthetic)" if demo else cfg.provider,
         "demo": demo,
         "observation_count": len(obs),
+        "swapped": cfg.swap,
         "flex": {"within": cfg.flex.within_minutes, "step": cfg.flex.step_minutes,
                  "min_saving": cfg.flex.min_saving_minutes},
         "windows": windows,

@@ -3,7 +3,8 @@
 A fixed route from **Point A → Point B** in Delhi NCR can take anywhere from 1h 15m to 2h
 depending on when you leave. This project measures that route all through your commute window,
 learns your own traffic pattern per weekday, and tells you **the departure time with the lowest
-travel time**, every morning and evening.
+travel time** for your A → B trip. Need B → A instead? Set `swap = true` in
+`config.toml`, or add `--swap` to any command.
 
 It runs entirely on free infrastructure: GitHub Actions does the polling, the data is committed
 to this repo as CSV, and the dashboard is published on GitHub Pages.
@@ -36,8 +37,8 @@ to this repo as CSV, and the dashboard is published on GitHub Pages.
 
 Three ways to ask:
 
-- **Terminal:** `python -m commute leave` (or `--within 45`, `--direction ab|ba`)
-- **Phone:** GitHub app → *Actions → leave → Run workflow*, pick 15–90 min; the answer comes
+- **Terminal:** `python -m commute leave` (or `--within 45`; add `--swap` for B → A)
+- **Phone:** GitHub app → *Actions → leave → Run workflow*, pick 15–90 min (tick *Swap* for B → A); the answer comes
   back on Telegram/ntfy. This checks live traffic now and the forecast for every 5 minutes ahead.
 - **Dashboard:** the "I can leave any time in the next … starting …" picker at the top. It uses
   today's curve (no API call), so it's instant but less fresh.
@@ -51,7 +52,24 @@ Leave at 19:50 (in 30 min) → ~1h 40m, arrive ~21:29
 Leaving now: ~1h 49m — waiting saves 9 min
 ```
 
-## Quick start (no API key needed)
+## Getting real data on day one
+
+There's no free public dataset of travel times for a specific Delhi NCR route (Uber Movement,
+which had some, shut down in 2023). The real data comes from a traffic API, and you don't have to
+wait weeks for history: providers predict future departures from their own years of traffic
+records, so one command gives you a realistic weekday × time profile right away.
+
+```bash
+cp .env.example .env          # paste your free TomTom key into .env (git-ignored)
+python3 -m commute profile    # next 7 days × every slot ≈ 85 requests
+python3 -m commute build-site && python3 -m http.server -d _site 8000
+```
+
+The dashboard then shows the provider's "typical week" heatmap. Once the scheduled job has
+collected your own live measurements it switches to those, and the scheduled job re-runs
+`profile` every Sunday.
+
+## Quick start with synthetic data (no API key)
 
 ```bash
 python3 -m commute demo                     # 4 weeks of synthetic data → _site/
@@ -63,7 +81,7 @@ Python 3.11+ only — no third-party packages.
 ## Set it up for real
 
 1. **Edit `config.toml`** — set the names and coordinates of A and B (in Google Maps, right-click
-   a spot → click the coordinates to copy), and your morning/evening windows.
+   a spot → click the coordinates to copy), and your departure window.
 2. **Get a free TomTom key** at <https://developer.tomtom.com> (free tier covers this easily:
    the default config uses ~80 requests per weekday).
 3. **Push to GitHub** (a public repo is needed for free GitHub Pages).
@@ -72,7 +90,7 @@ Python 3.11+ only — no third-party packages.
 5. Repo → *Settings → Pages* → Source: **GitHub Actions**.
 6. *Actions → tracker → Run workflow* once to check everything works.
 
-If you change the windows, update the cron lines in `.github/workflows/tracker.yml`
+If you change the window, update the cron lines in `.github/workflows/tracker.yml`
 (they are in UTC; IST = UTC + 5:30).
 
 ### Alerts
@@ -88,13 +106,14 @@ If you change the windows, update the cron lines in `.github/workflows/tracker.y
 |---|---|
 | `python -m commute run` | What the schedule calls: live sample if inside a window; forecast + alert once per window when `notify_at` has passed |
 | `python -m commute forecast [--window morning] [--notify]` | Forecast every remaining slot today and print the recommendation |
-| `python -m commute leave [--within 30] [--direction ab\|ba] [--notify]` | Best moment to leave within the next N minutes |
+| `python -m commute leave [--within 30] [--notify]` | Best moment to leave within the next N minutes |
 | `python -m commute collect` | Record one live travel time |
 | `python -m commute recommend` | Print today's recommendation from stored data |
+| `python -m commute profile [--days 7]` | Real predicted travel times for every slot of the coming days |
 | `python -m commute build-site` | Build the dashboard into `_site/` |
 | `python -m commute demo` | Synthetic data in `demo-data/` + dashboard (never touches `data/`) |
 
-Global flags: `--provider tomtom|google|mock`, `--data-dir`, `--now 2026-12-08T07:30` (simulate a time).
+Global flags: `--swap` (B → A), `--provider tomtom|google|mock`, `--data-dir`, `--now 2026-12-08T07:30` (simulate a time).
 
 Tests: `python -m unittest discover -s tests`
 
