@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .config import load_config
 from .notify import send
-from .planner import (collect_live, departure_slots, forecast_window, format_flex, format_message, make_row,
+from .planner import (collect_live, departure_slots, in_window, forecast_window, format_flex, format_message, make_row,
                       plan_flexible, recommend)
 from .providers import ProviderError, get_provider
 from .providers.mock import MockProvider
@@ -32,6 +32,10 @@ def _provider(cfg, args, now):
 
 
 def cmd_collect(cfg, args, now) -> int:
+    local = now.astimezone(cfg.tz)
+    if not any(w.runs_on(local.weekday()) and in_window(w, local) for w in cfg.windows):
+        print("[collect] not inside any commute window right now — nothing recorded")
+        return 0
     rows = collect_live(cfg, _provider(cfg, args, now), now)
     append_rows(args.data_dir, OBSERVATIONS, rows)
     for r in rows:
