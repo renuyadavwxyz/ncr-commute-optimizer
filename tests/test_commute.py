@@ -29,6 +29,13 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual([w.id for w in cfg.windows], ["morning"])
         self.assertEqual(cfg.endpoints(), (cfg.a, cfg.b))
 
+    def test_env_overrides_place(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"COMMUTE_A": "Home|28.1,77.2"}):
+            cfg = load_config(ROOT / "config.toml")
+        self.assertEqual((cfg.a.name, cfg.a.lat, cfg.a.lon), ("Home", 28.1, 77.2))
+
     def test_swap_flips_direction(self):
         from dataclasses import replace
         cfg = replace(load_config(ROOT / "config.toml"), swap=True)

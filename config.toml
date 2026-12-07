@@ -1,6 +1,10 @@
 # Commute optimizer configuration.
 # Replace the example coordinates with your own Point A and Point B
 # (right-click a spot in Google Maps to copy its lat, lon).
+#
+# PRIVACY: if this repo is public, don't put your real home/office here. Instead set
+# GitHub secrets COMMUTE_A and COMMUTE_B as "Name|lat,lon" (e.g. "Home|28.4950,77.0895");
+# they override the values below. Locally, put them in .env.
 
 timezone = "Asia/Kolkata"
 

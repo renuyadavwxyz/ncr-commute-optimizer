@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from datetime import time
@@ -77,7 +78,17 @@ def _hhmm(value: str | None, where: str) -> time | None:
         raise ValueError(f"{where}: expected HH:MM, got {value!r}") from exc
 
 
-def _place(raw: dict, where: str) -> Place:
+def _place(raw: dict, where: str, env_var: str) -> Place:
+    """A place from config, overridable by an env var "Name|lat,lon" (e.g. a GitHub secret),
+    so a public repo never has to contain your real home/office coordinates."""
+    override = os.environ.get(env_var, "").strip()
+    if override:
+        try:
+            name, coords = override.rsplit("|", 1) if "|" in override else (where, override)
+            lat, lon = (float(x) for x in coords.split(","))
+            return Place(name=name.strip(), lat=lat, lon=lon)
+        except ValueError as exc:
+            raise ValueError(f"{env_var}: expected 'Name|lat,lon', e.g. 'Home|28.49,77.08'") from exc
     try:
         return Place(name=str(raw["name"]), lat=float(raw["lat"]), lon=float(raw["lon"]))
     except KeyError as exc:
@@ -114,8 +125,8 @@ def load_config(path: str | Path = "config.toml") -> Config:
     return Config(
         tz=ZoneInfo(raw.get("timezone", "Asia/Kolkata")),
         route_name=route.get("name", "My commute"),
-        a=_place(route.get("a", {}), "route.a"),
-        b=_place(route.get("b", {}), "route.b"),
+        a=_place(route.get("a", {}), "route.a", "COMMUTE_A"),
+        b=_place(route.get("b", {}), "route.b", "COMMUTE_B"),
         provider=raw.get("provider", {}).get("name", "tomtom"),
         windows=tuple(windows),
         flex=_flex(raw.get("flex", {})),

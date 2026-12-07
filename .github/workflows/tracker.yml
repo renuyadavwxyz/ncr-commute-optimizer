@@ -39,6 +39,8 @@ jobs:
       - name: Collect live travel time and send plan when due
         if: github.event_name != 'push'
         env:
+          COMMUTE_A: ${{ secrets.COMMUTE_A }}
+          COMMUTE_B: ${{ secrets.COMMUTE_B }}
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -59,6 +61,9 @@ jobs:
           git push
 
       - name: Build dashboard
+        env:
+          COMMUTE_A: ${{ secrets.COMMUTE_A }}
+          COMMUTE_B: ${{ secrets.COMMUTE_B }}
         run: python -m commute build-site --out _site
 
       - uses: actions/configure-pages@v5
